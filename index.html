@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>Dogs vs Cats Jump Racer</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #0f172a;
+    overflow: hidden;
+    font-family: system-ui, sans-serif;
+  }
+
+  canvas {
+    display: block;
+  }
+
+  .hud {
+    position: fixed;
+    top: 10px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-around;
+    color: white;
+    font-weight: bold;
+    pointer-events: none;
+  }
+
+  .playerHUD {
+    background: rgba(0,0,0,0.4);
+    padding: 8px 12px;
+    border-radius: 12px;
+  }
+</style>
+</head>
+<body>
+
+<div class="hud">
+  <div class="playerHUD" id="p1hud">🐶 P1<br>Score: 0<br>Combo: x1</div>
+  <div class="playerHUD" id="p2hud">🐱 P2<br>Score: 0<br>Combo: x1</div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+/* ------------------ SETUP ------------------ */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ------------------ CONSTANTS ------------------ */
+const GRAVITY = 0.8;
+const JUMP_FORCE = -14;
+const GROUND_Y = canvas.height - 120;
+const SCROLL_SPEED = 4;
+
+/* ------------------ PLAYERS ------------------ */
+class Player {
+  constructor(x, emoji, jumpBonus = 0) {
+    this.x = x;
+    this.y = GROUND_Y;
+    this.vy = 0;
+    this.emoji = emoji;
+    this.width = 40;
+    this.height = 40;
+    this.onGround = true;
+
+    this.score = 0;
+    this.combo = 1;
+    this.jumpBonus = jumpBonus; // cats jump higher
+  }
+
+  jump() {
+    if (this.onGround) {
+      this.vy = JUMP_FORCE - this.jumpBonus;
+      this.onGround = false;
+    }
+  }
+
+  update() {
+    this.vy += GRAVITY;
+    this.y += this.vy;
+
+    if (this.y >= GROUND_Y) {
+      if (!this.onGround) {
+        this.combo = 1; // combo drops if you hit ground
+      }
+      this.y = GROUND_Y;
+      this.vy = 0;
+      this.onGround = true;
+    }
+  }
+
+  draw() {
+    ctx.font = "36px serif";
+    ctx.fillText(this.emoji, this.x, this.y);
+  }
+}
+
+/* ------------------ OBSTACLES ------------------ */
+class Obstacle {
+  constructor(x, y, w, h) {
+    this.x = x;
+    this.y = y;
+    this.w = w;
+    this.h = h;
+    this.scored = new Set();
+  }
+
+  update() {
+    this.x -= SCROLL_SPEED;
+  }
+
+  draw() {
+    ctx.fillStyle = "#22c55e";
+    ctx.fillRect(this.x, this.y, this.w, this.h);
+  }
+}
+
+/* ------------------ GAME STATE ------------------ */
+const players = [
+  new Player(120, "🐶", 0),
+  new Player(220, "🐱", 3)
+];
+
+let obstacles = [];
+let spawnTimer = 0;
+
+/* ------------------ INPUT ------------------ */
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.clientX < canvas.width / 2) {
+    players[0].jump();
+  } else {
+    players[1].jump();
+  }
+});
+
+/* ------------------ COLLISION ------------------ */
+function landOnPlatform(player, obs) {
+  if (
+    player.vy > 0 &&
+    player.x + 20 > obs.x &&
+    player.x < obs.x + obs.w &&
+    player.y + player.height >= obs.y &&
+    player.y + player.height <= obs.y + obs.h + 10
+  ) {
+    player.y = obs.y - player.height;
+    player.vy = 0;
+    player.onGround = true;
+
+    if (!obs.scored.has(player)) {
+      obs.scored.add(player);
+      player.combo += 0.2;
+      const base = 100;
+      const perfect = Math.abs((player.x + 20) - (obs.x + obs.w / 2)) < 10 ? 50 : 0;
+      player.score += Math.floor((base + perfect) * player.combo);
+    }
+  }
+}
+
+/* ------------------ LOOP ------------------ */
+function update() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  spawnTimer++;
+  if (spawnTimer > 90) {
+    spawnTimer = 0;
+    obstacles.push(
+      new Obstacle(
+        canvas.width + 50,
+        GROUND_Y - 60 - Math.random() * 120,
+        80,
+        20
+      )
+    );
+  }
+
+  obstacles.forEach(o => o.update());
+  obstacles = obstacles.filter(o => o.x + o.w > 0);
+
+  players.forEach(p => {
+    p.update();
+    obstacles.forEach(o => landOnPlatform(p, o));
+    p.draw();
+  });
+
+  obstacles.forEach(o => o.draw());
+
+  // Ground
+  ctx.fillStyle = "#334155";
+  ctx.fillRect(0, GROUND_Y + 40, canvas.width, canvas.height);
+
+  // HUD
+  document.getElementById("p1hud").innerHTML =
+    `🐶 P1<br>Score: ${players[0].score}<br>Combo: x${players[0].combo.toFixed(1)}`;
+  document.getElementById("p2hud").innerHTML =
+    `🐱 P2<br>Score: ${players[1].score}<br>Combo: x${players[1].combo.toFixed(1)}`;
+
+  requestAnimationFrame(update);
+}
+
+update();
+</script>
+</body>
+</html>
